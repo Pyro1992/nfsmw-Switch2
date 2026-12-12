@@ -314,6 +314,7 @@ the game for the code generator. The whole process is in [docs/building.md](docs
 * **Switch 2 port & tooling:**
   * Special thanks to **ouncebrew** for `ounce-devkit`, `libounce`, `kaiHEN`, and `OunceVK` used for the Nintendo Switch 2 build.
   * Switch 2 port groundwork by `githubuser77777` (`nfsmw-nx2`).
+  * Original Switch 1 port by [StevensND](https://github.com/StevensND/nfsmw-nx)
 
 ## Support
 
