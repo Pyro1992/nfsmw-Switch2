@@ -543,6 +543,25 @@ REX_HOOK_RAW(sub_828531E8) {
       r.activo = false;
     }
 
+    // --- nfsmw-standby-audio-reset (managed by patch_audio_standby_reset.sh) ---
+    const int64_t ultima_marca_ms =
+        std::max({g_ultimo_fin_ms.load(std::memory_order_relaxed),
+                  g_ultima_entrega_ms.load(std::memory_order_relaxed), r.primera_espera_ms});
+    constexpr int64_t kUmbralStandbyMs = 1000;
+    if (ultima_marca_ms > 0 && ahora - ultima_marca_ms >= kUmbralStandbyMs) {
+      Escribir32(base, obj + kOffEstados + 0, kLibre);
+      Escribir32(base, obj + kOffEstados + 4, kLibre);
+      r.activo = false;
+      r.primera_espera_ms = ahora;
+      REXLOG_INFO("[audio] salto de reloj tras standby ({} ms); ringbuffer reiniciado",
+                  ahora - ultima_marca_ms);
+      if (senal) {
+        break;
+      }
+      continue;
+    }
+// --- end nfsmw-standby-audio-reset ---
+
     const bool w_ocupado = Estado(base, obj, Leer32(base, obj + kOffW) % 2) != kLibre;
     if (!r.activo) {
       const int64_t referencia =

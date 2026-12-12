@@ -50,3 +50,9 @@
 #  If it ever looks wrong (ghosting, things that are not cleared, leftovers
 #  from the previous frame), try "rov" and compare.
 render_target_path_d3d12 = "rtv"
+
+# --- nfsmw-audio-test (managed by set_audio_test_toml.sh) ---
+nfsmw_audio_rescate = false
+nfsmw_audio_esperar_servidor_ms = 30
+nfsmw_audio_servidor_prioridad = 0x2D
+# --- end nfsmw-audio-test ---

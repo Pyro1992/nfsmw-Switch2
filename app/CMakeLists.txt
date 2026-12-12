@@ -288,7 +288,7 @@ if(REXGLUE_PLATFORM_SWITCH)
     endif()
     rexglue_switch_add_nro(nfsmw
         NAME "Need for Speed Most Wanted"
-        AUTHOR "StevensND"
+        AUTHOR "Pyro1992"
         VERSION "1.0.0"
         ${NFSMW_ICONO_ARG})
 endif()
