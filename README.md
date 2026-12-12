@@ -38,13 +38,14 @@ One NRO per edition of the game (the installer page picks the right one automati
 | `nfsmw-nx-kor.nro` | NTSC-K - Korean |
 | `nfsmw-nx-cht.nro` | NTSC - Asia, Traditional Chinese |
 
-## How to install
+## How to Install (Switch 2)
+You need your **own game dump** (USA or German).
 
-1. Open the installer page: **https://stevensnd.github.io/nfsmw-nx-installer/**
-2. Choose your format (**Disc image (.iso)** or **XEX format**, the folder with `default.xex`, `Movies` and `NFS`)
-   and press **Create nfsmw-nx.zip**. Everything runs in your browser and the game files never leave your
-   computer: the page detects your edition, downloads its build and makes the shaders from your disc.
-3. Extract the downloaded `nfsmw-nx.zip` into `sdmc:/switch/`.
+Generate the base package: Open https://stevensnd.github.io/nfsmw-nx-installer/, select XEX format at the top, pick your game files (only files - no ISO inside!), and click Create nfsmw-nx.zip. Everything runs locally in your browser and builds the shaders from your dump.
+
+Swap the NRO: Extract nfsmw-nx.zip, delete the generated Switch 1 .nro inside it, and place the matching Switch 2 .nro (USA or German) from this release into the folder.
+
+Copy to SD card: Put the folder on your Switch 2 SD card (sdmc:/switch/...).
 
 Your `nfsmw-nx` folder should look like this:
 
