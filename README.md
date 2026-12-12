@@ -2,15 +2,15 @@
 
 <img src="extras/banner.png" alt="Need for Speed: Most Wanted" width="60%">
 
+![Nintendo Switch](https://img.shields.io/badge/Nintendo%20Switch-homebrew-E60012)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/aCaza7xDZH)
+
+### [Download](https://stevensnd.github.io/nfsmw-nx-installer/) · [Report a problem](https://github.com/StevensND/nfsmw-nx/issues) · [Discord](https://discord.gg/aCaza7xDZH)
+
 </div>
 <h1 align=center>Need for Speed: Most Wanted — Nintendo Switch 2 port</h1>
 
 A native Nintendo Switch 2 port of the Xbox 360 version of **Need for Speed: Most Wanted** (2005).
-
-> [!IMPORTANT]
-> This fork adds an experimental Switch 2 build using [ounce-devkit](https://github.com/ouncebrew/ounce-devkit).
-> The USA edition has been played on hardware, but compatibility is incomplete and stable 60 FPS is not guaranteed.
-> The installer for the Switch 2 build is [here](https://githubuser77777.github.io/nfsmw-nx2-installer).
 
 It's not an emulator. The PowerPC code of the game's `default.xex` is statically recompiled to C++ with
 [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the Switch and the game is drawn by a native
@@ -18,6 +18,8 @@ Vulkan renderer running on NVK (Mesa). It targets **30 FPS at the console's stoc
 
 > [!NOTE]
 > You need your own copy of the Xbox 360 game: a disc image (`.iso`) or the extracted disc with its `default.xex`.
+
+> **AI Note:** Parts of the code changes, build/helper scripts, and documentation in this Switch 2 fork were created or refined with AI assistance and reviewed/tested in the development environment.
 
 ## Supported editions
 
@@ -39,11 +41,10 @@ One NRO per edition of the game (the installer page picks the right one automati
 ## How to install
 
 1. Open the installer page: **https://stevensnd.github.io/nfsmw-nx-installer/**
-   (Switch 2 version: **https://githubuser77777.github.io/nfsmw-nx2-installer/**)
-3. Choose your format (**Disc image (.iso)** or **XEX format**, the folder with `default.xex`, `Movies` and `NFS`)
+2. Choose your format (**Disc image (.iso)** or **XEX format**, the folder with `default.xex`, `Movies` and `NFS`)
    and press **Create nfsmw-nx.zip**. Everything runs in your browser and the game files never leave your
    computer: the page detects your edition, downloads its build and makes the shaders from your disc.
-4. Extract the downloaded `nfsmw-nx.zip` into `sdmc:/switch/`.
+3. Extract the downloaded `nfsmw-nx.zip` into `sdmc:/switch/`.
 
 Your `nfsmw-nx` folder should look like this:
 
@@ -308,6 +309,18 @@ the game for the code generator. The whole process is in [docs/building.md](docs
 - **[danfromtico](https://github.com/danfromtico/mesa-switch)** and **[NaGaa95](https://github.com/NaGaa95/mesa-switch)** — mesa-switch: Mesa, NVK and NAK on Horizon.
 - **[devkitPro](https://devkitpro.org) and [switchbrew](https://github.com/switchbrew/libnx)** — devkitA64 and libnx.
 - The other libraries listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+* **Switch 2 port & tooling:**
+  * Special thanks to **ouncebrew** for `ounce-devkit`, `libounce`, `kaiHEN`, and `OunceVK` used for the Nintendo Switch 2 build.
+  * Switch 2 port groundwork by `githubuser77777` (`nfsmw-nx2`).
+
+## Support
+
+**[HERE](https://linktr.ee/stevensmods)** are my social media
+
+If you enjoy my work and want to support me:
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/stevenss)
 
 ## Legal
 
