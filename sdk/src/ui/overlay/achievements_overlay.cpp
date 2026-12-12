@@ -1,3 +1,4 @@
+#include <rex/ui/overlay/debug_overlay.h>
 /**
  * @file        ui/overlay/achievements_overlay.cpp
  * @brief       Achievements overlay implementation. See achievements_overlay.h for details.
@@ -43,7 +44,10 @@ void AchievementsOverlayDialog::OnDraw(ImGuiIO& io) {
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, style.window_padding);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, style.item_spacing);
 
-  if (ImGui::Begin("Achievements##overlay", nullptr, ImGuiWindowFlags_NoCollapse)) {
+  const auto lang = rex::ui::GetActiveUiLang();
+const char* ach_title = (lang == rex::ui::UiLang::kDe) ? "Erfolge##overlay" :
+                        (lang == rex::ui::UiLang::kEn) ? "Achievements##overlay" : "Logros##overlay";
+if (ImGui::Begin(ach_title, nullptr, ImGuiWindowFlags_NoCollapse)) {
     const auto achievements = achievements_->ListAchievements();
 
     int unlocked_count = 0;
@@ -60,7 +64,9 @@ void AchievementsOverlayDialog::OnDraw(ImGuiIO& io) {
 
     // ---- Header: summary line + progress bar -------------------------------
     ImGui::PushStyleColor(ImGuiCol_Text, style.header_text);
-    ImGui::Text("%d / %d unlocked", unlocked_count, total_count);
+    const char* unl_fmt = (lang == rex::ui::UiLang::kDe) ? "%d / %d freigeschaltet" :
+                      (lang == rex::ui::UiLang::kEn) ? "%d / %d unlocked" : "%d / %d desbloqueados";
+ImGui::Text(unl_fmt, unlocked_count, total_count);
     ImGui::PopStyleColor();
     ImGui::SameLine();
     ImGui::TextColored(style.badge_gamerscore, "%dG / %dG", earned_gs, total_gs);
@@ -70,7 +76,10 @@ void AchievementsOverlayDialog::OnDraw(ImGuiIO& io) {
     ImGui::ProgressBar(frac, ImVec2(-1.0f, 6.0f), "");
     ImGui::PopStyleColor();
 
-    ImGui::TextDisabled("Unlock progress is saved automatically");
+    const char* auto_save = (lang == rex::ui::UiLang::kDe) ? "Fortschritt wird automatisch gespeichert" :
+                        (lang == rex::ui::UiLang::kEn) ? "Unlock progress is saved automatically" :
+                                                          "El progreso se guarda automaticamente";
+ImGui::TextDisabled("%s", auto_save);
     ImGui::Separator();
     ImGui::Spacing();
 

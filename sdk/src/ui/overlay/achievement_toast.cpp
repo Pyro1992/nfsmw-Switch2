@@ -1,3 +1,4 @@
+#include <rex/ui/overlay/debug_overlay.h>
 /**
  * @file        ui/overlay/achievement_toast.cpp
  * @brief       Achievement toast implementation. See achievement_toast.h for details.
@@ -85,7 +86,9 @@ void AchievementToastDialog::OnDraw(ImGuiIO& io) {
 
     ImGui::BeginGroup();
     ImGui::PushStyleColor(ImGuiCol_Text, faded(s.title));
-    ImGui::TextUnformatted("Achievement Unlocked");
+    const auto lang = rex::ui::GetActiveUiLang();
+ImGui::TextUnformatted((lang == rex::ui::UiLang::kDe) ? "Erfolg freigeschaltet" :
+                       (lang == rex::ui::UiLang::kEn) ? "Achievement Unlocked" : "Logro desbloqueado");
     ImGui::PopStyleColor();
     ImGui::TextUnformatted(toast.event.achievement.label.c_str());
     ImGui::SameLine();

@@ -10,6 +10,7 @@
  *              See LICENSE file in the project root for full license text.
  */
 #include <rex/ui/overlay/settings_overlay.h>
+#include <rex/ui/overlay/debug_overlay.h>
 #include <rex/cvar.h>
 #include <rex/string.h>
 #include <rex/string/numeric.h>
@@ -175,6 +176,7 @@ static rex::ui::VirtualKey ImGuiKeyToVirtualKey(ImGuiKey key) {
 }
 
 void SettingsDialog::OnDraw(ImGuiIO& /*io*/) {
+  rex::ui::EnsureNfsmwSettingsCvarsRegistered();
   auto& registry = rex::cvar::GetRegistry();
   // nfsmw: hidden cvars are not listed, and a category with nothing visible does not show either.
   std::set<std::string> ocultos;
@@ -228,7 +230,10 @@ void SettingsDialog::OnDraw(ImGuiIO& /*io*/) {
 
   ImGui::SetNextWindowSize(ImVec2(620, 480), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowBgAlpha(0.85f);
-  if (!ImGui::Begin("Settings##rex", nullptr, ImGuiWindowFlags_NoCollapse)) {
+  const auto lang = GetActiveUiLang();
+  const char* win_title = (lang == UiLang::kDe) ? "Einstellungen##rex" :
+                          (lang == UiLang::kEn) ? "Settings##rex" : "Ajustes##rex";
+  if (!ImGui::Begin(win_title, nullptr, ImGuiWindowFlags_NoCollapse)) {
     ImGui::End();
     return;
   }
@@ -374,7 +379,9 @@ void SettingsDialog::OnDraw(ImGuiIO& /*io*/) {
       bool is_capturing = (capturing_bind_name_ == entry.name);
 
       if (is_capturing) {
-        ImGui::Button("Press any key...##v", ImVec2(140.0f, 0));
+        ImGui::Button((lang == UiLang::kDe) ? "Taste druecken...##v" :
+              (lang == UiLang::kEn) ? "Press any key...##v" : "Pulsa una tecla...##v",
+              ImVec2(140.0f, 0));
 
         if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
           capturing_bind_name_.clear();
@@ -540,7 +547,9 @@ void SettingsDialog::OnDraw(ImGuiIO& /*io*/) {
 
   // Bottom bar: Save button.
   ImGui::Separator();
-  if (ImGui::Button("Save to config")) {
+  const char* save_lbl = (lang == UiLang::kDe) ? "Konfiguration speichern" :
+                       (lang == UiLang::kEn) ? "Save to config" : "Guardar configuracion";
+if (ImGui::Button(save_lbl)) {
     rex::cvar::SaveConfig(config_path_);
   }
   ImGui::SameLine();

@@ -11,6 +11,9 @@
  */
 #include <rex/ui/overlay/debug_overlay.h>
 #include <rex/platform.h>
+#if defined(REX_PLATFORM_SWITCH) && defined(__SWITCH__)
+#include <switch.h>
+#endif
 #include <rex/version.h>
 #include <imgui.h>
 #include <algorithm>
@@ -18,9 +21,13 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <string>
+#include <mutex>
+#include <cctype>
+#include <rex/cvar.h>
+#include <cinttypes>
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
 #include <rex/perf/counter.h>
-#include <cinttypes>
 #endif
 
 namespace rex::ui {
@@ -28,6 +35,333 @@ namespace rex::ui {
 namespace {
 // Live debug overlays (queried by the Switch input driver).
 std::atomic<int> g_debug_overlays{0};
+std::atomic<float> g_latest_fps{0.0f};
+std::atomic<float> g_latest_frametime_ms{0.0f};
+std::atomic<uint64_t> g_latest_frames{0};
+
+class PersistentFpsDialog final : public ImGuiDialog {
+ public:
+  explicit PersistentFpsDialog(ImGuiDrawer* imgui_drawer,
+                             DebugOverlayDialog::FrameStatsProvider stats_provider)
+      : ImGuiDialog(imgui_drawer), stats_provider_(std::move(stats_provider)) {}
+
+ protected:
+  void OnDraw(ImGuiIO& io) override {
+    float fps = 0.0f;
+    float ms = 0.0f;
+    bool got_stats = false;
+    if (stats_provider_) {
+      auto stats = stats_provider_();
+      if (stats.frame_count > 0) {
+        fps = static_cast<float>(stats.fps);
+        ms = static_cast<float>(stats.frame_time_ms);
+        g_latest_fps.store(fps, std::memory_order_relaxed);
+        g_latest_frametime_ms.store(ms, std::memory_order_relaxed);
+        g_latest_frames.store(stats.frame_count, std::memory_order_relaxed);
+        got_stats = true;
+      }
+    }
+    if (!got_stats) {
+      if (io.DeltaTime > 0.0f) {
+        const float inst_fps = 1.0f / io.DeltaTime;
+        const float prev = g_latest_fps.load(std::memory_order_relaxed);
+        fps = (prev <= 0.0f) ? inst_fps : (prev * 0.9f + inst_fps * 0.1f);
+        ms = (fps > 0.0f) ? (1000.0f / fps) : 0.0f;
+        g_latest_fps.store(fps, std::memory_order_relaxed);
+        g_latest_frametime_ms.store(ms, std::memory_order_relaxed);
+        g_latest_frames.fetch_add(1, std::memory_order_relaxed);
+      } else {
+        fps = g_latest_fps.load(std::memory_order_relaxed);
+        ms = g_latest_frametime_ms.load(std::memory_order_relaxed);
+      }
+    }
+    ImGui::SetNextWindowPos(ImVec2(12.0f, 12.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowBgAlpha(0.65f);
+    if (ImGui::Begin("##nfsmw_persistent_fps_hud", nullptr,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                         ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
+                         ImGuiWindowFlags_NoInputs)) {
+      const char* fmt = (GetActiveUiLang() == UiLang::kDe) ? "FPS: %.1f (%.2f ms Bildzeit)" :
+                        (GetActiveUiLang() == UiLang::kEn) ? "FPS: %.1f (%.2f ms frame time)" :
+                                                           "FPS: %.1f (%.2f ms por cuadro)";
+      ImGui::Text(fmt, fps, ms);
+    }
+    ImGui::End();
+  }
+
+ private:
+  DebugOverlayDialog::FrameStatsProvider stats_provider_;
+};
+
+std::unique_ptr<PersistentFpsDialog> g_persistent_fps_dialog;
+
+// --- nfsmw-debug-i18n ---
+enum class DebugLangMode {
+  kAuto = 0,
+  kEs = 1,
+  kEn = 2,
+  kDe = 3,
+};
+
+enum class ResolvedDebugLang {
+  kEs,
+  kEn,
+  kDe,
+};
+
+struct DebugStrings {
+  const char* window_title;
+  const char* lang_label;
+  const char* mode_auto;
+  const char* mode_es;
+  const char* mode_en;
+  const char* mode_de;
+  const char* persistent_fps;
+  const char* fps_line;
+  const char* frame_plot;
+  const char* gpu_line;
+  const char* audio_line;
+  const char* dispatch_line;
+  const char* threads_line;
+  const char* cache_line;
+};
+
+int g_debug_lang_mode = static_cast<int>(DebugLangMode::kAuto);
+
+ResolvedDebugLang DetectConsoleLanguage() {
+#if defined(REX_PLATFORM_SWITCH) && defined(__SWITCH__)
+  u64 lang_code = 0;
+  if (R_SUCCEEDED(setGetSystemLanguage(&lang_code))) {
+    SetLanguage sys_lang = SetLanguage_ENUS;
+    if (R_SUCCEEDED(setMakeLanguage(SetLanguage_DE, &sys_lang)) && lang_code == static_cast<u64>(sys_lang)) {
+      return ResolvedDebugLang::kDe;
+    }
+    SetLanguage sys_en = SetLanguage_ENUS;
+    if (R_SUCCEEDED(setMakeLanguage(SetLanguage_ENUS, &sys_en)) && lang_code == static_cast<u64>(sys_en)) {
+      return ResolvedDebugLang::kEn;
+    }
+    SetLanguage sys_en_gb = SetLanguage_ENGB;
+    if (R_SUCCEEDED(setMakeLanguage(SetLanguage_ENGB, &sys_en_gb)) && lang_code == static_cast<u64>(sys_en_gb)) {
+      return ResolvedDebugLang::kEn;
+    }
+    SetLanguage sys_es = SetLanguage_ES;
+    if (R_SUCCEEDED(setMakeLanguage(SetLanguage_ES, &sys_es)) && lang_code == static_cast<u64>(sys_es)) {
+      return ResolvedDebugLang::kEs;
+    }
+    SetLanguage sys_es_419 = SetLanguage_ES419;
+    if (R_SUCCEEDED(setMakeLanguage(SetLanguage_ES419, &sys_es_419)) && lang_code == static_cast<u64>(sys_es_419)) {
+      return ResolvedDebugLang::kEs;
+    }
+  }
+#endif
+  return ResolvedDebugLang::kEs;
+}
+
+ResolvedDebugLang GetActiveDebugLang() {
+  switch (static_cast<DebugLangMode>(g_debug_lang_mode)) {
+    case DebugLangMode::kEs:
+      return ResolvedDebugLang::kEs;
+    case DebugLangMode::kEn:
+      return ResolvedDebugLang::kEn;
+    case DebugLangMode::kDe:
+      return ResolvedDebugLang::kDe;
+    case DebugLangMode::kAuto:
+    default:
+      return DetectConsoleLanguage();
+  }
+}
+
+}  // namespace
+
+// --- nfsmw-settings-cvars ---
+namespace {
+
+std::once_flag g_nfsmw_settings_cvars_once;
+std::string g_console_language_setting = "auto";
+std::mutex g_console_language_mutex;
+
+std::string NormalizeLanguageValue(std::string_view raw) {
+  std::string val(raw);
+  for (auto& ch : val) {
+    ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  }
+  if (val == "de" || val == "de-de" || val == "deutsch" || val == "german") {
+    return "de";
+  }
+  if (val == "en" || val == "en-us" || val == "en-gb" || val == "englisch" || val == "english") {
+    return "en";
+  }
+  if (val == "es" || val == "es-es" || val == "es-419" || val == "spanisch" || val == "spanish") {
+    return "es";
+  }
+  return "auto";
+}
+
+void ApplyLanguageMode(std::string_view norm) {
+  if (norm == "de") {
+    g_debug_lang_mode = 3;
+  } else if (norm == "en") {
+    g_debug_lang_mode = 2;
+  } else if (norm == "es") {
+    g_debug_lang_mode = 1;
+  } else {
+    g_debug_lang_mode = 0;
+  }
+}
+
+}  // namespace
+
+UiLang GetActiveUiLang() {
+  switch (GetActiveDebugLang()) {
+    case ResolvedDebugLang::kEn:
+      return UiLang::kEn;
+    case ResolvedDebugLang::kDe:
+      return UiLang::kDe;
+    case ResolvedDebugLang::kEs:
+    default:
+      return UiLang::kEs;
+  }
+}
+
+void EnsureNfsmwSettingsCvarsRegistered() {
+  std::call_once(g_nfsmw_settings_cvars_once, []() {
+    rex::cvar::FlagEntry fps_flag;
+    fps_flag.name = "persistent_fps";
+    fps_flag.type = rex::cvar::FlagType::Boolean;
+    fps_flag.category = "Graphics";
+    fps_flag.description = "Dauerhaftes FPS-HUD auch bei geschlossenem Menue anzeigen";
+    fps_flag.default_value = "false";
+    fps_flag.lifecycle = rex::cvar::Lifecycle::kHotReload;
+    fps_flag.getter = []() -> std::string {
+      return rex::ui::DebugOverlayDialog::IsPersistentFpsEnabled() ? "true" : "false";
+    };
+    fps_flag.setter = [](std::string_view v) -> bool {
+      bool enabled = (v == "1" || v == "true" || v == "TRUE" || v == "True");
+      rex::ui::DebugOverlayDialog::SetPersistentFpsEnabled(nullptr, enabled, {});
+      return true;
+    };
+    rex::cvar::RegisterFlag(std::move(fps_flag));
+
+    rex::cvar::FlagEntry lang_flag;
+    lang_flag.name = "console_language";
+    lang_flag.type = rex::cvar::FlagType::String;
+    lang_flag.category = "Console";
+    lang_flag.description = "Sprache (auto = Konsole erkennen, de, en, es)";
+    lang_flag.default_value = "auto";
+    lang_flag.lifecycle = rex::cvar::Lifecycle::kHotReload;
+    lang_flag.constraints.allowed_values = {"auto", "de", "en", "es"};
+    lang_flag.getter = []() -> std::string {
+      std::lock_guard<std::mutex> lock(g_console_language_mutex);
+      return g_console_language_setting;
+    };
+    lang_flag.setter = [](std::string_view v) -> bool {
+      std::string norm = NormalizeLanguageValue(v);
+      {
+        std::lock_guard<std::mutex> lock(g_console_language_mutex);
+        g_console_language_setting = norm;
+      }
+      ApplyLanguageMode(norm);
+      return true;
+    };
+    rex::cvar::RegisterFlag(std::move(lang_flag));
+  });
+}
+
+namespace {
+
+const DebugStrings& GetDebugStrings() {
+  static const DebugStrings kEs{
+      "Depuracion (Debug)##overlay",
+      "Idioma",
+      "Auto (Consola)",
+      "Espanol",
+      "English",
+      "Deutsch",
+      "HUD FPS fijo (sin menu)##fps_persist",
+      "FPS: %.1f (%.2f ms por cuadro)",
+      "Tiempo de cuadro (ms)",
+      "GPU Dibujos: %" PRId64 " | Esperas: %" PRId64 " | Vertices: %" PRId64,
+      "Audio XMA: %" PRId64 " | Retardo: %.1f ms | Cola: %" PRId64,
+      "Tareas GPU/CPU: %" PRId64 " | Interrupciones IRQ: %" PRId64,
+      "Hilos activos: %" PRId64 " | Cola APC: %" PRId64 " | Bloqueos: %" PRId64,
+      "Cache Texturas: %" PRId64 "/%" PRId64 " | Cache Pipelines: %" PRId64 "/%" PRId64,
+  };
+  static const DebugStrings kEn{
+      "Debug Overlay##overlay",
+      "Language",
+      "Auto (Console)",
+      "Espanol",
+      "English",
+      "Deutsch",
+      "Persistent FPS HUD##fps_persist",
+      "FPS: %.1f (%.2f ms frame time)",
+      "Frame time (ms)",
+      "GPU Draws: %" PRId64 " | Stalls (waits): %" PRId64 " | Vertices: %" PRId64,
+      "Audio XMA: %" PRId64 " | Latency: %.1f ms | Queue: %" PRId64,
+      "Dispatches: %" PRId64 " | IRQ interrupts: %" PRId64,
+      "Active threads: %" PRId64 " | APC queue: %" PRId64 " | Lock contention: %" PRId64,
+      "Texture cache: %" PRId64 "/%" PRId64 " | Pipeline cache: %" PRId64 "/%" PRId64,
+  };
+  static const DebugStrings kDe{
+      "Debug-Menue##overlay",
+      "Sprache",
+      "Auto (Konsole)",
+      "Espanol",
+      "English",
+      "Deutsch",
+      "Dauerhaftes FPS-HUD##fps_persist",
+      "FPS: %.1f (%.2f ms Bildzeit)",
+      "Bildzeit / Frametime (ms)",
+      "GPU Draw-Calls: %" PRId64 " | Wartezeiten: %" PRId64 " | Vertices: %" PRId64,
+      "Audio XMA: %" PRId64 " | Latenz: %.1f ms | Puffer-Queue: %" PRId64,
+      "Auftraege: %" PRId64 " | IRQ-Interrupts: %" PRId64,
+      "Aktive Threads: %" PRId64 " | APC-Warteschlange: %" PRId64 " | Lock-Konflikte: %" PRId64,
+      "Textur-Cache: %" PRId64 "/%" PRId64 " | Pipeline-Cache: %" PRId64 "/%" PRId64,
+  };
+  switch (GetActiveDebugLang()) {
+    case ResolvedDebugLang::kEn:
+      return kEn;
+    case ResolvedDebugLang::kDe:
+      return kDe;
+    case ResolvedDebugLang::kEs:
+    default:
+      return kEs;
+  }
+}
+// --- end nfsmw-debug-i18n ---
+}  // namespace
+
+void DebugOverlayDialog::SetPersistentFpsEnabled(ImGuiDrawer* drawer, bool enabled,
+                                               FrameStatsProvider stats_provider) {
+  static ImGuiDrawer* s_last_drawer = nullptr;
+  static FrameStatsProvider s_last_provider = {};
+  if (drawer) {
+    s_last_drawer = drawer;
+  }
+  if (stats_provider) {
+    s_last_provider = stats_provider;
+  }
+  if (!drawer) {
+    drawer = s_last_drawer;
+  }
+  if (!stats_provider) {
+    stats_provider = s_last_provider;
+  }
+  if (enabled) {
+    if (!g_persistent_fps_dialog && drawer) {
+      g_persistent_fps_dialog =
+          std::make_unique<PersistentFpsDialog>(drawer, std::move(stats_provider));
+    }
+  } else {
+    g_persistent_fps_dialog.reset();
+  }
+}
+
+bool DebugOverlayDialog::IsPersistentFpsEnabled() {
+  return static_cast<bool>(g_persistent_fps_dialog);
+}
+
+namespace {
 }  // namespace
 
 bool DebugOverlayAbierto() { return g_debug_overlays.load(std::memory_order_relaxed) > 0; }
@@ -144,18 +478,44 @@ void DebugOverlayDialog::OnDraw(ImGuiIO& io) {
   // It only shows data: no navigation and no focus when it appears. On Switch
   // the menus are driven with the game controller, and opening this overlay
   // (L+R+Up) must not take the controller away while driving.
-  if (ImGui::Begin("Debug##overlay", nullptr,
+  EnsureNfsmwSettingsCvarsRegistered();
+  const auto& dstr = GetDebugStrings();
+  if (ImGui::Begin(dstr.window_title, nullptr,
                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNavInputs |
                        ImGuiWindowFlags_NoFocusOnAppearing)) {
 #if REX_PLATFORM_SWITCH
     PositionAfterBegin(io);
 #endif
+// --- nfsmw-debug-fps-toggle ---
+    float cur_fps = 0.0f;
+    float cur_ms = 0.0f;
+    bool have_stats = false;
     if (stats_provider_) {
       auto stats = stats_provider_();
       if (stats.frame_count > 0) {
-        ImGui::Text("Guest: %.1f FPS (%.2f ms)", stats.fps, stats.frame_time_ms);
+        cur_fps = static_cast<float>(stats.fps);
+        cur_ms = static_cast<float>(stats.frame_time_ms);
+        g_latest_frames.store(stats.frame_count, std::memory_order_relaxed);
+        have_stats = true;
       }
     }
+    if (!have_stats && io.DeltaTime > 0.0f) {
+      const float inst_fps = 1.0f / io.DeltaTime;
+      smooth_fps_ = (smooth_fps_ <= 0.0f) ? inst_fps : (smooth_fps_ * 0.9f + inst_fps * 0.1f);
+      cur_fps = smooth_fps_;
+      cur_ms = (smooth_fps_ > 0.0f) ? (1000.0f / smooth_fps_) : 0.0f;
+      g_latest_frames.fetch_add(1, std::memory_order_relaxed);
+    }
+    g_latest_fps.store(cur_fps, std::memory_order_relaxed);
+    g_latest_frametime_ms.store(cur_ms, std::memory_order_relaxed);
+    const char* lang_items[] = {dstr.mode_auto, dstr.mode_es, dstr.mode_en, dstr.mode_de};
+    ImGui::Combo(dstr.lang_label, &g_debug_lang_mode, lang_items, 4);
+    bool persist = DebugOverlayDialog::IsPersistentFpsEnabled();
+    if (ImGui::Checkbox(dstr.persistent_fps, &persist)) {
+      DebugOverlayDialog::SetPersistentFpsEnabled(imgui_drawer(), persist, stats_provider_);
+    }
+    ImGui::Text(dstr.fps_line, cur_fps, cur_ms);
+// --- end nfsmw-debug-fps-toggle ---
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
     ImGui::Separator();
 
@@ -165,17 +525,17 @@ void DebugOverlayDialog::OnDraw(ImGuiIO& io) {
     frame_time_history_[frame_history_idx_] = ft_ms;
     frame_history_idx_ = (frame_history_idx_ + 1) % kFrameHistorySize;
     ImGui::PlotLines("##ft", frame_time_history_.data(), kFrameHistorySize,
-                     static_cast<int>(frame_history_idx_), "Frame (ms)", 0.0f, 50.0f,
+                     static_cast<int>(frame_history_idx_), dstr.frame_plot, 0.0f, 50.0f,
                      ImVec2(200, 40));
 
     // GPU
-    ImGui::Text("Draw: %" PRId64 "  Stalls: %" PRId64 "  Verts: %" PRId64,
+    ImGui::Text(dstr.gpu_line,
                 rex::perf::GetSnapshotCounter(rex::perf::CounterId::kDrawCalls),
                 rex::perf::GetSnapshotCounter(rex::perf::CounterId::kCommandBufferStalls),
                 rex::perf::GetSnapshotCounter(rex::perf::CounterId::kVerticesProcessed));
 
     // Audio
-    ImGui::Text("XMA: %" PRId64 "  Lat: %.1fms  BufQ: %" PRId64,
+    ImGui::Text(dstr.audio_line,
                 rex::perf::GetSnapshotCounter(rex::perf::CounterId::kXmaFramesDecoded),
                 static_cast<float>(
                     rex::perf::GetSnapshotCounter(rex::perf::CounterId::kAudioFrameLatencyUs)) /
@@ -183,12 +543,12 @@ void DebugOverlayDialog::OnDraw(ImGuiIO& io) {
                 rex::perf::GetSnapshotCounter(rex::perf::CounterId::kBufferQueueDepth));
 
     // Dispatch
-    ImGui::Text("Dispatch: %" PRId64 "  IRQ: %" PRId64,
+    ImGui::Text(dstr.dispatch_line,
                 rex::perf::GetSnapshotCounter(rex::perf::CounterId::kFunctionsDispatched),
                 rex::perf::GetSnapshotCounter(rex::perf::CounterId::kInterruptDispatches));
 
     // Threading
-    ImGui::Text("Threads: %" PRId64 "  APC: %" PRId64 "  Contention: %" PRId64,
+    ImGui::Text(dstr.threads_line,
                 rex::perf::GetSnapshotCounter(rex::perf::CounterId::kActiveThreads),
                 rex::perf::GetSnapshotCounter(rex::perf::CounterId::kApcQueueDepth),
                 rex::perf::GetSnapshotCounter(rex::perf::CounterId::kCriticalRegionContentions));
@@ -198,8 +558,7 @@ void DebugOverlayDialog::OnDraw(ImGuiIO& io) {
     auto tex_m = rex::perf::GetSnapshotCounter(rex::perf::CounterId::kTextureCacheMisses);
     auto pip_h = rex::perf::GetSnapshotCounter(rex::perf::CounterId::kPipelineCacheHits);
     auto pip_m = rex::perf::GetSnapshotCounter(rex::perf::CounterId::kPipelineCacheMisses);
-    ImGui::Text("TexCache: %" PRId64 "/%" PRId64 "  PipeCache: %" PRId64 "/%" PRId64, tex_h,
-                tex_h + tex_m, pip_h, pip_h + pip_m);
+    ImGui::Text(dstr.cache_line, tex_h, tex_h + tex_m, pip_h, pip_h + pip_m);
 #endif
   }
   ImGui::End();
@@ -221,5 +580,7 @@ void DebugOverlayDialog::OnDraw(ImGuiIO& io) {
   ImGui::End();
   ImGui::PopStyleColor();
 }
+
+
 
 }  // namespace rex::ui

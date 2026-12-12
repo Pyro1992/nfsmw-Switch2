@@ -1,7 +1,5 @@
 /**
- * @file        rex/ui/overlay/debug_overlay.h
- *
- * @brief       ImGui debug overlay dialog for frame timing display.
+ * @file        ui/overlay/debug_overlay.h
  *
  * @copyright   Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
  *              All rights reserved.
@@ -10,13 +8,19 @@
  *              See LICENSE file in the project root for full license text.
  */
 #pragma once
+
 #include <rex/ui/imgui_dialog.h>
+
 #include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 
 namespace rex::ui {
+
+enum class UiLang { kEs, kEn, kDe };
+UiLang GetActiveUiLang();
+void EnsureNfsmwSettingsCvarsRegistered();
 
 struct FrameStats {
   double frame_time_ms = 0;
@@ -33,7 +37,11 @@ class DebugOverlayDialog : public ImGuiDialog {
   using FrameStatsProvider = std::function<FrameStats()>;
 
   explicit DebugOverlayDialog(ImGuiDrawer* imgui_drawer, FrameStatsProvider stats_provider = {});
-  ~DebugOverlayDialog();
+  ~DebugOverlayDialog() override;
+
+  static void SetPersistentFpsEnabled(ImGuiDrawer* drawer, bool enabled,
+                                      FrameStatsProvider stats_provider = {});
+  static bool IsPersistentFpsEnabled();
 
   void SetStatsProvider(FrameStatsProvider provider) { stats_provider_ = std::move(provider); }
   // File where the position is saved (on Switch it is restored when the overlay opens).
@@ -48,6 +56,7 @@ class DebugOverlayDialog : public ImGuiDialog {
   void PositionAfterBegin(ImGuiIO& io);
 
   FrameStatsProvider stats_provider_;
+  float smooth_fps_ = 0.0f;
   // Position as a fraction of the screen, so it works the same on the TV and on the handheld screen.
   std::filesystem::path position_file_;
   bool position_loaded_ = false;
@@ -61,6 +70,7 @@ class DebugOverlayDialog : public ImGuiDialog {
   float saved_x_ = 0.0f;
   float saved_y_ = 0.0f;
   double last_move_time_ = 0.0;
+
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
   static constexpr size_t kFrameHistorySize = 120;
   std::array<float, kFrameHistorySize> frame_time_history_{};
