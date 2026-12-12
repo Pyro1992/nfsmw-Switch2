@@ -8,9 +8,9 @@
 ### [Download](https://stevensnd.github.io/nfsmw-nx-installer/) · [Report a problem](https://github.com/StevensND/nfsmw-nx/issues) · [Discord](https://discord.gg/aCaza7xDZH)
 
 </div>
-<h1 align=center>Need for Speed: Most Wanted — Nintendo Switch port</h1>
+<h1 align=center>Need for Speed: Most Wanted — Nintendo Switch 2 port</h1>
 
-A native Nintendo Switch port of the Xbox 360 version of **Need for Speed: Most Wanted** (2005).
+A native Nintendo Switch 2 port of the Xbox 360 version of **Need for Speed: Most Wanted** (2005).
 
 It's not an emulator. The PowerPC code of the game's `default.xex` is statically recompiled to C++ with
 [ReXGlue](https://github.com/rexglue/rexglue-sdk) and compiled for the Switch and the game is drawn by a native
@@ -18,6 +18,8 @@ Vulkan renderer running on NVK (Mesa). It targets **30 FPS at the console's stoc
 
 > [!NOTE]
 > You need your own copy of the Xbox 360 game: a disc image (`.iso`) or the extracted disc with its `default.xex`.
+
+> **AI Note:** Parts of the code changes, build/helper scripts, and documentation in this Switch 2 fork were created or refined with AI assistance and reviewed/tested in the development environment.
 
 ## Supported editions
 
@@ -307,6 +309,10 @@ the game for the code generator. The whole process is in [docs/building.md](docs
 - **[danfromtico](https://github.com/danfromtico/mesa-switch)** and **[NaGaa95](https://github.com/NaGaa95/mesa-switch)** — mesa-switch: Mesa, NVK and NAK on Horizon.
 - **[devkitPro](https://devkitpro.org) and [switchbrew](https://github.com/switchbrew/libnx)** — devkitA64 and libnx.
 - The other libraries listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+* **Switch 2 port & tooling:**
+  * Special thanks to **ouncebrew** for `ounce-devkit`, `libounce`, `kaiHEN`, and `OunceVK` used for the Nintendo Switch 2 build.
+  * Switch 2 port groundwork by `githubuser77777` (`nfsmw-nx2`).
 
 ## Support
 
